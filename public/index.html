@@ -32,6 +32,11 @@ h1{margin:0;font-size:52px;font-weight:700;line-height:1.05}
 #panel p{margin:8px auto 16px;max-width:40ch;color:#d3f5f0}
 #go{background:#ffd23f;color:#3a2200;font-size:20px;font-weight:600;padding:12px 34px;border-radius:30px;box-shadow:0 5px #c77d14}
 #go:active{transform:translateY(3px);box-shadow:0 2px #c77d14}
+#shop{margin:14px auto 0;max-width:420px;display:grid;gap:10px;justify-items:center}
+#shop form{display:flex;gap:8px;width:100%}
+#shop input{flex:1;font:inherit;color:#f1fffb;background:#06323c;border:2px solid #1c9d94;border-radius:14px;padding:8px 12px;min-height:44px;user-select:text;-webkit-user-select:text}
+#shop form button{background:#1c9d94;color:#03181f;font-weight:600;border-radius:14px;padding:0 16px}
+#shop output{min-height:1.4em;color:#fff2a0;user-select:text;-webkit-user-select:text}
 #keys{max-width:480px;margin-inline:auto;display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;margin-top:18px;font-size:15px;color:#b9ece6}
 #keys b{color:#fff;font-weight:600}
 @media(max-height:560px){h1{font-size:34px}#panel{padding-top:40px}}
@@ -52,6 +57,7 @@ h1{margin:0;font-size:52px;font-weight:700;line-height:1.05}
   <h1 id="ttl">Abisal</h1>
   <p id="txt">Tu batiscafo está a 6.000 metros de la superficie. Ábrete paso hacia arriba y recoge la luz que sueltan las criaturas para cargar el pulso sonar.</p>
   <button id="go">Empezar el ascenso</button>
+  <div id="shop" hidden><form id="rec"><input id="code" aria-label="Código de compra" placeholder="Código de compra" autocomplete="off" maxlength="30"><button>Recuperar</button></form><output id="shopmsg"></output></div>
   <div id="keys"><span><b>Flechas o WASD</b> mover</span><span><b>Espacio</b> disparar</span><span><b>X</b> pulso</span><span><b>P</b> pausa</span><span><b>Táctil o ratón</b> arrastra, dispara solo</span></div>
  </div>
 </div>
@@ -134,9 +140,9 @@ function startWave(){
   }
   sfx.wave();hud();
 }
-function newGame(){score=0;lives=3;gun=1;light=0;wave=1;lap=0;nextLife=20000;bits=[];orbs=[];rings=[];floats=[];reset();play();startWave()}
+function newGame(){score=0;lives=3;gun=1;light=0;wave=1;lap=0;nextLife=20000;enter();bits=[];orbs=[];rings=[];floats=[];reset();play();startWave()}
 function play(){state='play';$('panel').hidden=true;$('hud').hidden=$('foot').hidden=false;document.activeElement?.blur()}
-function panel(t,x,b){$('ttl').textContent=t;$('txt').textContent=x;$('go').textContent=b;$('panel').hidden=false;$('keys').hidden=state!=='title'&&state!=='pause';$('msg').textContent=''}
+function panel(t,x,b){$('ttl').textContent=t;$('txt').textContent=x;$('go').textContent=b;$('panel').hidden=false;$('keys').hidden=state!=='title'&&state!=='pause';$('msg').textContent='';$('shop').hidden=state!=='pay';$('shopmsg').textContent=''}
 function hud(){$('score').textContent=score.toLocaleString('es-ES',{useGrouping:'always'});$('best').textContent=max(best,score).toLocaleString('es-ES',{useGrouping:'always'});$('depth').textContent=depth().toLocaleString('es-ES',{useGrouping:'always'})+' m';
   $('lives').innerHTML='<i></i>'.repeat(max(0,lives));$('lives').ariaLabel='Vidas: '+lives;
   $('pulse').style.setProperty('--p',light+'%');$('pulse').classList.toggle('on',light>=100)}
@@ -223,6 +229,7 @@ function step(dt){
   if((diveT-=dt)<0&&!P.dead){sendDive();diveT=max(.45,1.9-hard()*.1)*rnd(1.25,.75)}
   if(!foes.length&&!P.dead&&(clearT+=dt)>2.2){
     if(wave===12){save();state='win';$('depth').textContent='0 m';panel('Has salido a la superficie',`${score.toLocaleString('es-ES',{useGrouping:'always'})} puntos. Puedes volver a bajar con lo que llevas; las criaturas serán más rápidas.`,'Otra inmersión')}
+    else if(access.bloqueado&&wave>=access.fasesGratis){wave++;save();keepRun();paywall()}
     else{wave++;save();startWave()}
   }
 }
@@ -302,6 +309,7 @@ function draw(){
 /* ---------- controles ---------- */
 const map={ArrowLeft:'l',KeyA:'l',ArrowRight:'r',KeyD:'r',ArrowUp:'u',KeyW:'u',ArrowDown:'d',KeyS:'d',Space:'f'};
 addEventListener('keydown',e=>{
+  if(e.target.id==='code')return;
   if(e.ctrlKey||e.metaKey||e.altKey)return;const btn=e.target.closest?.('button');
   if(btn&&(e.code==='Enter'||e.code==='Space'))return;
   if(map[e.code]){keys[map[e.code]]=1;e.preventDefault()}
@@ -315,10 +323,33 @@ cv.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;con
 for(const t of['pointerup','pointercancel'])cv.addEventListener(t,e=>{if(drag?.id===e.pointerId)drag=null});
 addEventListener('blur',()=>{for(const k in keys)keys[k]=0;drag=null;if(state==='play')pause()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')pause()});
-$('go').onclick=()=>{audio();if(state==='pause')play();else if(state==='win'){lap++;wave=1;reset();play();startWave()}else newGame()};
+$('go').onclick=()=>{audio();if(state==='pause')play();else if(state==='pay')buy();else if(state==='win'){lap++;wave=1;reset();play();startWave()}else newGame()};
 $('pau').onclick=()=>{pause()};$('pulse').onclick=()=>{pulse();$('pulse').blur()};
 const showSnd=()=>{$('sndw').setAttribute('d',mute?'M16.5 9.5l5 5M21.5 9.5l-5 5':'M16.5 9q2 3 0 6M19 6.500q4 5.500 0 11');$('snd').ariaPressed=!mute};showSnd();
 $('snd').onclick=()=>{mute=!mute;audio();if(master)master.gain.value=mute?0:.5;try{localStorage.abisalMute=mute?1:0}catch{}showSnd();$('snd').blur()};
+
+/* ---------- servidor: contador y pago ----------
+   Si no hay servidor (archivo local, página de claude.ai) el juego es gratis y entero. */
+let access={bloqueado:false};
+const api=async(p,b={})=>{const r=await fetch('/api/'+p,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)});if(!r.ok)throw Object.assign(new Error(p),{status:r.status});return r.json()};
+async function enter(){try{const a=await api('jugar');if(typeof a.bloqueado==='boolean')access=a}catch{}}
+const run=()=>({wave,lap,score,lives:max(1,lives),gun,light,nextLife});
+function keepRun(){try{localStorage.abisalRun=JSON.stringify(run())}catch{}}
+function takeRun(){try{const d=JSON.parse(localStorage.abisalRun||'null');localStorage.removeItem('abisalRun');return d}catch{return null}}
+const price=()=>(access.centavos/100).toLocaleString('es-ES',{minimumFractionDigits:2})+' US$';
+function paywall(){state='pay';panel('Sigue subiendo','Has terminado las fases gratis. Un pago único desbloquea el resto del ascenso y conservas esta partida.',`Desbloquear por ${price()}`)}
+async function buy(){$('go').disabled=true;$('shopmsg').textContent='Abriendo el pago seguro de Stripe…';
+  try{const r=await api('pagar');if(r.url){location.href=r.url;return}unlocked()}catch{$('shopmsg').textContent='No se pudo abrir el pago. Inténtalo otra vez.'}$('go').disabled=false}
+function unlocked(code){access.bloqueado=false;const d=takeRun();if(d)({wave,lap,score,lives,gun,light,nextLife}=d);else{wave=1;score=0;lives=3}
+  reset();startWave();state='pause';$('hud').hidden=$('foot').hidden=false;
+  panel('Ascenso desbloqueado',code?`Guarda este código para jugar en otro dispositivo: ${code}`:'Ya tienes todas las fases.','Continuar');$('txt').style.userSelect=$('txt').style.webkitUserSelect='text'}
+$('rec').onsubmit=async e=>{e.preventDefault();$('shopmsg').textContent='Comprobando…';try{await api('recuperar',{codigo:$('code').value});unlocked()}catch(x){$('shopmsg').textContent=x.status===404?'Ese código no es válido o ya se usó en 5 dispositivos.':'No hay conexión con el servidor. Inténtalo otra vez.'}};
+async function back2(p){ // vuelta desde Stripe
+  history.replaceState(null,'','/');const d=(()=>{try{return JSON.parse(localStorage.abisalRun||'null')}catch{return null}})();
+  await enter();if(d){({wave,lap,score,lives,gun,light,nextLife}=d);hud()}
+  if(p!=='cancelado')for(let i=0;i<4;i++){try{const r=await api('confirmar',{sesion:p});unlocked(r.codigo);return}catch{await new Promise(r=>setTimeout(r,1500))}}
+  if(access.bloqueado){paywall();$('shopmsg').textContent=p==='cancelado'?'No se ha cobrado nada.':'Aún no vemos el pago. Si ya pagaste, recarga en un minuto; no pagues otra vez.'}else unlocked();
+}
 
 /* ---------- bucle ---------- */
 let last=0,acc=0;
@@ -326,8 +357,9 @@ function frame(t){const d=min(.1,(t-last)/1000||0);last=t;if(state!=='pause'){ac
 function boot(d){
   if(d&&d.wave){({wave,lap,score,lives,gun,light,nextLife}=d);startWave();state='pause';$('hud').hidden=$('foot').hidden=false;panel('En pausa','El juego se actualizó. Sigues en la misma profundidad.','Continuar')}
   hud();requestAnimationFrame(frame);
+  const p=new URLSearchParams(location.search).get('pago');if(p&&location.protocol!=='file:')back2(p);
 }
 const hot=window.claude?.hot;
-hot?.snapshot?.(()=>state==='play'||state==='pause'?{wave,lap,score,lives:max(1,lives),gun,light,nextLife}:{});
+hot?.snapshot?.(()=>state==='play'||state==='pause'?run():{});
 hot?.ready?hot.ready(boot):boot(hot?.data??{});
 </script></body></html>
